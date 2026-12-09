@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كشك السكن | Koshk El-Sakan</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800;900&display=swap" rel="stylesheet">
+<script>
+tailwind.config = { theme: { extend: {
+  fontFamily: { sans: ['Cairo', 'system-ui', 'sans-serif'] },
+  colors: { night:'#0e1020', panel:'#171a30', line:'#2a2e4d', lamp:'#ffb347', ember:'#ff5a36', coffee:'#c08a5a', paper:'#ece7dc', mute:'#9a9db8' }
+}}};
+</script>
+<style>
+  body { background: radial-gradient(900px 420px at 80% -80px, rgba(255,179,71,.14), transparent 70%), #0e1020; }
+  .ticker-track { display:flex; width:max-content; animation: scroll 55s linear infinite; }
+  .ticker:hover .ticker-track { animation-play-state: paused; }
+  @keyframes scroll { to { transform: translateX(-50%); } }
+  @keyframes flicker { 0%,100%{opacity:1} 46%{opacity:1} 48%{opacity:.55} 50%{opacity:1} 53%{opacity:.7} 55%{opacity:1} }
+  .flicker { animation: flicker 5s infinite; }
+  @media (prefers-reduced-motion: reduce) { .ticker-track, .flicker { animation: none; } }
+  .drawer { transition: transform .3s ease; }
+  :focus-visible { outline: 2px solid #ffb347; outline-offset: 2px; }
+  .receipt { font-family: 'Courier New', monospace; background:#f4efe1; color:#222; }
+  .tear { background: linear-gradient(135deg,#f4efe1 50%,transparent 50%) 0 0/14px 14px repeat-x, linear-gradient(45deg,#f4efe1 50%,transparent 50%) 0 0/14px 14px repeat-x; height:14px; }
+</style>
+</head>
+<body class="font-sans text-paper min-h-screen">
+
+<!-- BREAKING NEWS TICKER -->
+<div class="ticker bg-ember text-night overflow-hidden flex items-center" role="marquee" aria-label="Breaking dorm news">
+  <span class="shrink-0 bg-night text-ember font-black px-3 py-2 z-10">عاجل · BREAKING</span>
+  <div class="overflow-hidden flex-1"><div class="ticker-track font-semibold py-2" id="tickerTrack"></div></div>
+</div>
+
+<!-- HEADER -->
+<header class="sticky top-0 z-30 bg-night/90 backdrop-blur border-b border-line">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+    <div class="leading-tight">
+      <div class="text-3xl font-black text-lamp flicker" dir="rtl">كشك السكن</div>
+      <div class="text-sm text-mute">Koshk El-Sakan · open after lights-out</div>
+    </div>
+    <button id="openCart" class="relative bg-panel border border-line hover:border-lamp rounded-lg px-4 py-2 font-semibold">
+      Locker <span id="cartCount" class="ml-1 inline-block min-w-[1.5rem] text-center rounded-full bg-lamp text-night text-sm font-black">0</span>
+    </button>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4">
+  <!-- HERO -->
+  <section class="py-10 md:py-14 grid md:grid-cols-[1.4fr_1fr] gap-8 items-center">
+    <div>
+      <h1 class="text-4xl md:text-6xl font-black leading-[1.05]">Everything you need to survive until the 7 AM bell.</h1>
+      <p class="mt-4 text-mute max-w-xl text-lg">No cash. No cards. No questions about where the tuna came from. The Nescafé sachet is the only currency the dorm respects, and inflation is real.</p>
+    </div>
+    <div class="bg-panel border border-line rounded-2xl p-5">
+      <p class="text-mute text-sm">Today’s exchange rate</p>
+      <p class="text-2xl font-black mt-1">1 Nescafé sachet = 1 favor</p>
+      <p class="text-mute mt-2 text-sm">2 sachets = one homework answer (unverified).<br>5 sachets = a quiet corner by the only working socket.</p>
+    </div>
+  </section>
+
+  <!-- FILTERS -->
+  <section aria-label="Categories" class="flex flex-wrap gap-2" id="filters"></section>
+
+  <!-- PRODUCT GRID -->
+  <section class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" id="grid" aria-live="polite"></section>
+
+  <!-- REVIEWS -->
+  <section class="mt-20 mb-16" aria-labelledby="revTitle">
+    <h2 id="revTitle" class="text-3xl font-black">Dorm Reviews</h2>
+    <p class="text-mute mt-1">Verified by nobody, upvoted by everyone on the third floor.</p>
+    <div class="mt-6 grid gap-4 md:grid-cols-2" id="reviews"></div>
+  </section>
+</main>
+
+<footer class="border-t border-line text-mute text-sm text-center py-8 px-4">
+  كشك السكن · Not responsible for tripped breakers, lost sachets, or the smell. Satire. Please don’t eat the LED.
+</footer>
+
+<!-- CART DRAWER -->
+<div id="overlay" class="fixed inset-0 bg-black/60 z-40 hidden"></div>
+<aside id="drawer" class="drawer fixed top-0 right-0 h-full w-full max-w-md bg-panel border-l border-line z-50 translate-x-full flex flex-col" aria-label="Locker">
+  <div class="flex items-center justify-between p-4 border-b border-line">
+    <h2 class="text-2xl font-black">Your Locker</h2>
+    <button id="closeCart" class="text-mute hover:text-paper text-2xl px-2" aria-label="Close locker">×</button>
+  </div>
+  <div id="cartItems" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+  <div class="border-t border-line p-4 space-y-3">
+    <div class="flex justify-between"><span class="text-mute">Total cost</span><span id="cartTotal" class="font-black text-lamp text-xl">0 sachets</span></div>
+    <div class="flex justify-between"><span class="text-mute">Average biohazard risk</span><span id="cartRisk" class="font-black text-xl">0%</span></div>
+    <button id="testBtn" class="w-full rounded-lg border border-ember text-ember hover:bg-ember hover:text-night font-bold py-2.5 disabled:opacity-40 disabled:cursor-not-allowed">Test on Hot Plate</button>
+    <button id="buyBtn" class="w-full rounded-lg bg-lamp text-night hover:brightness-110 font-black py-2.5 disabled:opacity-40 disabled:cursor-not-allowed">Confirm Barter</button>
+  </div>
+</aside>
+
+<!-- HOT PLATE MODAL -->
+<div id="plateModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-black/75" role="dialog" aria-modal="true" aria-labelledby="plateTitle">
+  <div class="bg-panel border border-ember rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-6">
+    <div class="flex justify-between items-start">
+      <h2 id="plateTitle" class="text-2xl font-black text-ember">Hot Plate Analysis</h2>
+      <button data-close="plateModal" class="text-mute hover:text-paper text-2xl leading-none" aria-label="Close">×</button>
+    </div>
+    <div id="plateBody" class="mt-4 space-y-4"></div>
+    <button data-close="plateModal" class="mt-6 w-full rounded-lg border border-line hover:border-lamp py-2 font-semibold">Back to the locker</button>
+  </div>
+</div>
+
+<!-- RECEIPT MODAL -->
+<div id="receiptModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-black/75" role="dialog" aria-modal="true" aria-labelledby="receiptTitle">
+  <div class="max-w-sm w-full max-h-[92vh] overflow-y-auto">
+    <div class="receipt p-6 rounded-t-lg">
+      <h2 id="receiptTitle" class="text-center font-black text-xl">BLACK MARKET RECEIPT</h2>
+      <p class="text-center text-xs">كشك السكن · Floor 3, Room 14½</p>
+      <div id="receiptBody" class="mt-4 text-sm space-y-1"></div>
+    </div>
+    <div class="tear"></div>
+    <button data-close="receiptModal" class="mt-4 w-full rounded-lg bg-lamp text-night font-black py-2.5">Sneak back to bed</button>
+  </div>
+</div>
+
+<script>
+/* ============ EDIT ME: PRODUCTS ============
+   price   = barter cost in Nescafé sachets
+   bio     = Biohazard % (0–100)
+   mass    = grams (used for the fake Q = mcΔT)
+   c       = fake specific heat, J/(kg·°C)
+   cat     = 'Survival Food' | 'Emergency Lab' | 'Illegal Caffeine'
+*/
+const PRODUCTS = [
+  { id:1, name:'Crushed Indomie (Chicken)', cat:'Survival Food', price:2, bio:35, mass:70, c:1800, icon:'🍜', desc:'Pre-seasoned by the backpack it lived in. Best eaten raw, dry, and in secret.' },
+  { id:2, name:'Open Tuna Can (Day 4)', cat:'Survival Food', price:3, bio:82, mass:140, c:3200, icon:'🥫', desc:'The reason the corridor smells like the sea. Nobody admits to owning it.' },
+  { id:3, name:'3-in-1 Nescafé Sachet', cat:'Illegal Caffeine', price:1, bio:12, mass:18, c:1500, icon:'☕', desc:'Legal tender, fuel, and bribe. Every exam week it becomes worth more than gold.' },
+  { id:4, name:'Half a Hot-Glue Stick', cat:'Emergency Lab', price:2, bio:40, mass:12, c:2400, icon:'🔥', desc:'Fixes sandals, laptop hinges, and friendships. Other half lost in a feud.' },
+  { id:5, name:'Dry Date Pateh', cat:'Survival Food', price:2, bio:28, mass:90, c:1900, icon:'🍪', desc:'Sent by a grandmother, hardened by time. Dunk it in Nescafé or break a tooth.' },
+  { id:6, name:'Loose Jumper Wire', cat:'Emergency Lab', price:1, bio:55, mass:3, c:385, icon:'🔌', desc:'Salvaged from the electronics lab. Connects things. Which things, nobody knows.' },
+  { id:7, name:'Borrowed Charger (Not Yours)', cat:'Emergency Lab', price:4, bio:60, mass:85, c:900, icon:'🔋', desc:'Taken from a sleeping roommate. Cable frayed in a way that feels personal.' },
+  { id:8, name:'Burnt LED', cat:'Emergency Lab', price:1, bio:20, mass:1, c:840, icon:'💡', desc:'Gave its life for a science project. Still glows with pride (and a little smoke).' },
+  { id:9, name:'Re-boiled Kettle Water', cat:'Illegal Caffeine', price:1, bio:45, mass:250, c:4186, icon:'🫖', desc:'Third boil of the night. Great for instant noodles, dubious for everything else.' }
+];
+
+const NEWS = [
+  'Hot plate trips the third-floor breaker again; suspect refuses to comment',
+  'Nescafé stock critically low, dorm economists warn of sachet inflation',
+  'Hot-glue stick prices spike 40% after “art project” rumors',
+  'Mystery tuna smell reaches Building B, investigation stalls',
+  'Supervisor flashlight spotted on stairs, all kettles go dark',
+  'Student trades homework for one (1) working charger',
+  'Lights out at 10 PM, snack economy peaks at 10:01',
+  'Indomie shortage blamed on a single suspicious backpack'
+];
+
+const REVIEWS = [
+  { name:'Omar, Room 12', stars:5, text:'The tuna was cursed but my physics grade went up. I do not know why. I do not ask.' },
+  { name:'Karim “The Plug” S.', stars:4, text:'Borrowed charger worked perfectly until the roommate woke up. Lost a sachet and a friend.' },
+  { name:'Youssef, Floor 2', stars:5, text:'Crushed Indomie tastes like survival. Would crush again.' },
+  { name:'Mostafa Z.', stars:2, text:'Burnt LED arrived burnt. They said that’s the product. I respect the honesty.' },
+  { name:'Ahmed, Night Owl Club', stars:5, text:'Re-boiled water gave me a mystical vision of the exam answer key. Left a 5 star review in the dark.' },
+  { name:'Hassan B.', stars:3, text:'The jumper wire is fine. The breaker did not agree. The whole floor knows my name now.' }
+];
+
+const IOUS = [
+  'IOU: 1 sleeping-in-your-bed pass (valid until the next inspection)',
+  'IOU: 1 forged signature on a permission slip',
+  'IOU: Cover for you when the supervisor asks who’s cooking',
+  'IOU: 1 emergency ironing of a school shirt',
+  'IOU: 2 hours of pretending to be you in the study hall',
+  'IOU: Half a falafel sandwich, delivered from the canteen window',
+  'IOU: 1 loud cough to warn you of the flashlight',
+  'IOU: Free lookout duty during one (1) illegal kettle boil'
+];
+
+/* ============ STATE ============ */
+let filter = 'All';
+let cart = {}; // id -> qty
+const CATS = ['All', 'Survival Food', 'Emergency Lab', 'Illegal Caffeine'];
+const $ = id => document.getElementById(id);
+const byId = id => PRODUCTS.find(p => p.id === id);
+const riskColor = n => n < 30 ? 'text-emerald-400 border-emerald-500/50' : n < 60 ? 'text-lamp border-lamp/50' : 'text-ember border-ember/60';
+
+/* ============ RENDER ============ */
+function renderTicker() {
+  const html = NEWS.map(n => `<span class="px-6 whitespace-nowrap">▸ ${n}</span>`).join('');
+  $('tickerTrack').innerHTML = html + html;
+}
+
+function renderFilters() {
+  $('filters').innerHTML = CATS.map(c => `
+    <button data-cat="${c}" class="px-4 py-2 rounded-full border font-semibold ${c === filter ? 'bg-lamp text-night border-lamp' : 'bg-panel border-line text-mute hover:text-paper hover:border-lamp'}">${c}</button>`).join('');
+}
+
+function renderGrid() {
+  const list = PRODUCTS.filter(p => filter === 'All' || p.cat === filter);
+  $('grid').innerHTML = list.map(p => `
+    <article class="bg-panel border border-line rounded-xl p-5 flex flex-col">
+      <div class="flex items-start justify-between">
+        <span class="text-5xl" aria-hidden="true">${p.icon}</span>
+        <span class="text-sm font-bold border rounded-full px-2.5 py-1 ${riskColor(p.bio)}">Biohazard ${p.bio}%</span>
+      </div>
+      <h3 class="mt-4 text-xl font-extrabold">${p.name}</h3>
+      <p class="text-xs text-mute">${p.cat}</p>
+      <p class="mt-2 text-mute flex-1">${p.desc}</p>
+      <div class="mt-4 flex items-center justify-between">
+        <span class="font-black text-lamp text-lg">${p.price} ${p.price === 1 ? 'sachet' : 'sachets'}</span>
+        <button data-add="${p.id}" class="bg-lamp text-night font-bold rounded-lg px-4 py-2 hover:brightness-110">Add to Locker</button>
+      </div>
+    </article>`).join('');
+}
+
+function cartLines() {
+  return Object.entries(cart).map(([id, qty]) => ({ p: byId(+id), qty }));
+}
+function stats() {
+  const lines = cartLines();
+  const count = lines.reduce((s, l) => s + l.qty, 0);
+  const total = lines.reduce((s, l) => s + l.p.price * l.qty, 0);
+  const risk = count ? Math.round(lines.reduce((s, l) => s + l.p.bio * l.qty, 0) / count) : 0;
+  return { lines, count, total, risk };
+}
+
+function renderCart() {
+  const { lines, count, total, risk } = stats();
+  $('cartCount').textContent = count;
+  $('cartTotal').textContent = `${total} ${total === 1 ? 'sachet' : 'sachets'}`;
+  $('cartRisk').textContent = risk + '%';
+  $('cartRisk').className = 'font-black text-xl ' + riskColor(risk).split(' ')[0];
+  $('testBtn').disabled = $('buyBtn').disabled = !count;
+  $('cartItems').innerHTML = count ? lines.map(({ p, qty }) => `
+    <div class="flex items-center gap-3 bg-night border border-line rounded-lg p-3">
+      <span class="text-3xl" aria-hidden="true">${p.icon}</span>
+      <div class="flex-1 min-w-0">
+        <p class="font-bold truncate">${p.name}</p>
+        <p class="text-sm text-mute">${p.price * qty} sachets · ${p.bio}% hazard</p>
+      </div>
+      <div class="flex items-center gap-1">
+        <button data-dec="${p.id}" class="w-8 h-8 rounded bg-panel border border-line" aria-label="Remove one">−</button>
+        <span class="w-6 text-center font-bold">${qty}</span>
+        <button data-inc="${p.id}" class="w-8 h-8 rounded bg-panel border border-line" aria-label="Add one">+</button>
+      </div>
+    </div>`).join('')
+    : `<p class="text-mute text-center mt-10">Your locker is empty.<br>Add something questionable from the shop.</p>`;
+}
+
+function renderReviews() {
+  $('reviews').innerHTML = REVIEWS.map(r => `
+    <figure class="bg-panel border border-line rounded-xl p-5">
+      <div class="text-lamp" aria-label="${r.stars} out of 5">${'★'.repeat(r.stars)}<span class="text-line">${'★'.repeat(5 - r.stars)}</span></div>
+      <blockquote class="mt-2">“${r.text}”</blockquote>
+      <figcaption class="mt-3 text-sm text-mute">${r.name}</figcaption>
+    </figure>`).join('');
+}
+
+/* ============ CART ACTIONS ============ */
+function openDrawer(open) {
+  $('drawer').classList.toggle('translate-x-full', !open);
+  $('overlay').classList.toggle('hidden', !open);
+}
+function add(id) { cart[id] = (cart[id] || 0) + 1; renderCart(); }
+function change(id, d) {
+  cart[id] = (cart[id] || 0) + d;
+  if (cart[id] <= 0) delete cart[id];
+  renderCart();
+}
+function showModal(id, show) {
+  const m = $(id);
+  m.classList.toggle('hidden', !show);
+  m.classList.toggle('flex', show);
+}
+
+/* ============ HOT PLATE ANALYSIS ============ */
+function analyze() {
+  const { lines, count, risk } = stats();
+  const grams = lines.reduce((s, l) => s + l.p.mass * l.qty, 0);
+  const c = Math.round(lines.reduce((s, l) => s + l.p.c * l.p.mass * l.qty, 0) / grams);
+  const dT = Math.round(160 + risk * 1.4);
+  const kg = grams / 1000;
+  const Q = kg * c * dT;
+  const qty = id => cart[id] || 0;
+
+  let odds = 92 - risk * 0.5 - (qty(6) + qty(7) + qty(8)) * 6 - qty(9) * 5 - qty(4) * 3 - kg * 12;
+  odds = Math.max(2, Math.min(97, Math.round(odds + (Math.random() * 6 - 3))));
+
+  let warn = 'Dorm science says this is fine. Dorm science is not accredited.';
+  if (qty(2)) warn = 'Heating the tuna will summon the supervisor, three cats, and a neighbor named Hossam.';
+  else if (qty(7) && qty(6)) warn = 'Charger plus loose wire on a hot plate is how the whole floor learns what darkness is.';
+  else if (qty(4)) warn = 'Hot glue near the plate will weld your spoon to the table. The table will not forgive you.';
+  else if (qty(9) && qty(1)) warn = 'Re-boiled water and Indomie: technically soup, legally a crime.';
+  else if (qty(8)) warn = 'The LED is already burnt. Do not ask it to do more.';
+  else if (risk > 50) warn = 'Risk is high. Please keep a bucket, a witness, and a good excuse nearby.';
+
+  const verdict = odds > 70 ? ['The lights will probably stay on.', 'text-emerald-400'] : odds > 40 ? ['The breaker is nervous.', 'text-lamp'] : ['Prepare for darkness.', 'text-ember'];
+
+  $('plateBody').innerHTML = `
+    <div class="bg-night border border-line rounded-lg p-4">
+      <p class="text-mute text-sm">Heat transfer (Q = mcΔT)</p>
+      <p class="font-mono text-sm mt-2">${kg.toFixed(3)} kg × ${c} J/kg·°C × ${dT} °C</p>
+      <p class="text-3xl font-black text-ember mt-1">${(Q / 1000).toFixed(1)} kJ</p>
+      <p class="text-xs text-mute mt-1">${count} items. Ceiling fan not included, accuracy not guaranteed.</p>
+    </div>
+    <div class="bg-night border border-line rounded-lg p-4">
+      <div class="flex justify-between"><span class="text-mute text-sm">Circuit breaker survival odds</span><span class="font-black ${verdict[1]}">${odds}%</span></div>
+      <div class="h-3 bg-panel rounded-full mt-2 overflow-hidden"><div class="h-full ${odds > 70 ? 'bg-emerald-400' : odds > 40 ? 'bg-lamp' : 'bg-ember'}" style="width:${odds}%"></div></div>
+      <p class="mt-2 font-semibold ${verdict[1]}">${verdict[0]}</p>
+    </div>
+    <div class="border border-ember/60 bg-ember/10 rounded-lg p-4">
+      <p class="font-black text-ember">⚠ Safety warning</p>
+      <p class="mt-1">${warn}</p>
+    </div>`;
+  showModal('plateModal', true);
+}
+
+/* ============ CHECKOUT ============ */
+function checkout() {
+  const { lines, total, risk } = stats();
+  const no = '#' + Math.floor(1000 + Math.random() * 9000);
+  const iou = IOUS[Math.floor(Math.random() * IOUS.length)];
+  $('receiptBody').innerHTML = `
+    <div class="flex justify-between"><span>Receipt</span><span>${no}</span></div>
+    <div class="flex justify-between"><span>Time</span><span>${new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})} (lights-out)</span></div>
+    <hr class="border-dashed border-black/40 my-2">
+    ${lines.map(({ p, qty }) => `<div class="flex justify-between gap-2"><span>${qty}× ${p.name}</span><span>${p.price * qty}</span></div>`).join('')}
+    <hr class="border-dashed border-black/40 my-2">
+    <div class="flex justify-between font-bold"><span>TOTAL (sachets)</span><span>${total}</span></div>
+    <div class="flex justify-between"><span>Avg biohazard</span><span>${risk}%</span></div>
+    <div class="mt-4 border-2 border-dashed border-black/60 p-3 text-center font-bold">${iou}</div>
+    <p class="text-xs text-center mt-3">No refunds. No witnesses. Burn after reading (not on the hot plate).</p>`;
+  cart = {};
+  renderCart();
+  openDrawer(false);
+  showModal('receiptModal', true);
+}
+
+/* ============ EVENTS ============ */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-cat],[data-add],[data-inc],[data-dec],[data-close]');
+  if (!t) return;
+  if (t.dataset.cat) { filter = t.dataset.cat; renderFilters(); renderGrid(); }
+  else if (t.dataset.add) add(+t.dataset.add);
+  else if (t.dataset.inc) change(+t.dataset.inc, 1);
+  else if (t.dataset.dec) change(+t.dataset.dec, -1);
+  else if (t.dataset.close) showModal(t.dataset.close, false);
+});
+$('openCart').onclick = () => openDrawer(true);
+$('closeCart').onclick = $('overlay').onclick = () => openDrawer(false);
+$('testBtn').onclick = analyze;
+$('buyBtn').onclick = checkout;
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  showModal('plateModal', false); showModal('receiptModal', false); openDrawer(false);
+});
+
+renderTicker(); renderFilters(); renderGrid(); renderCart(); renderReviews();
+</script>
+</body>
+</html>
